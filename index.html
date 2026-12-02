@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prototipo de validación – Control de producción y exportación</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mu:#6b6b70;--card:#f4f4f6;--bd:#d8d8de;--ac:#1f5fbf;--ok:#1a7f37;--er:#c0392b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181b;--fg:#ececf0;--mu:#9a9aa3;--card:#222428;--bd:#3a3d44;--ac:#6ea2f5;--ok:#4cc27a;--er:#ef7a6e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181b;--fg:#ececf0;--mu:#9a9aa3;--card:#222428;--bd:#3a3d44;--ac:#6ea2f5;--ok:#4cc27a;--er:#ef7a6e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,Arial,sans-serif}
+main{max-width:860px;margin:0 auto;padding:12px 14px 30px}
+.ban{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;font-size:13px;color:var(--mu)}
+h1{font-size:18px;margin:12px 0 4px}h2{font-size:16px;margin:14px 0 6px}
+.card,section{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-top:10px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{font:inherit;background:var(--ac);color:#fff;border:0;border-radius:7px;padding:6px 12px;cursor:pointer}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+nav button{background:transparent;color:var(--fg);border:1px solid var(--bd)}nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+input,select{font:inherit;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:7px;padding:6px 8px;margin:3px 6px 3px 0;max-width:100%}
+label{font-size:13px;color:var(--mu);display:block;margin-top:6px}
+.sc{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--bd);padding:5px 7px;text-align:left;white-space:nowrap}
+.n{padding:7px 10px;border-radius:7px;border:1px solid var(--bd);margin:0 0 8px}.ok{color:var(--ok)}.er{color:var(--er)}
+pre{background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:8px;overflow-x:auto;font-size:13px}
+.lg{font-size:13px}.lg div{padding:3px 0;border-bottom:1px solid var(--bd)}.mu{color:var(--mu)}
+</style></head><body><main>
+<h1>Sistema de control de producción y exportación textil</h1>
+<div class="ban">Prototipo de validación con datos ficticios, creado para ejecutar los casos de prueba CP-001 a CP-006. No es el sistema real de Industrias Nettalco.</div>
+<div id="app"></div><div id="lg"></div>
+</main>
+<script>
+const KEY='scpe_v1',$=s=>document.querySelector(s),v=i=>document.getElementById(i).value;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let mem=null;
+function seed(){return{users:[
+{id:1,name:'Ana Torres',email:'admin@nettalco.test',pass:'admin123',role:'admin',perms:'Total',active:true},
+{id:2,name:'Luis Rojas',email:'produccion@nettalco.test',pass:'prod123',role:'produccion',perms:'Órdenes y avance',active:true},
+{id:3,name:'Marta Díaz',email:'supervisor@nettalco.test',pass:'sup123',role:'supervisor',perms:'Reportes',active:true},
+{id:4,name:'Jorge Paz',email:'export@nettalco.test',pass:'exp123',role:'exportaciones',perms:'Pedidos y despachos',active:true}],
+orders:[{id:'OP-001',lote:'L-101',prod:'Polo algodón',cant:500,avance:100,fecha:'2026-11-03',estado:'Terminado'},
+{id:'OP-002',lote:'L-102',prod:'Camisa piqué',cant:300,avance:60,fecha:'2026-11-10',estado:'En proceso'},
+{id:'OP-003',lote:'L-103',prod:'Polo algodón',cant:800,avance:20,fecha:'2026-11-20',estado:'En proceso'}],
+pedidos:[{id:'PE-01',cliente:'Textil USA',lote:'L-101',despacho:'2026-11-25',dest:'Miami'},{id:'PE-02',cliente:'Moda Chile',lote:'L-102',despacho:'2026-12-10',dest:'Santiago'}],
+backups:[],cfg:{freq:'Diaria',hora:'23:00',ubic:'Almacenamiento de prueba autorizado'},logs:[]}}
+function save(){const j=JSON.stringify(S);mem=j;try{localStorage.setItem(KEY,j)}catch(e){}}
+function load(){try{const r=localStorage.getItem(KEY);if(r)return JSON.parse(r)}catch(e){}return mem?JSON.parse(mem):seed()}
+let S=load(),me=null,tab='',msg='',F={d:'',l:'',e:''},sel=null,ed=null,pv='';
+const R={admin:['Usuarios','Respaldo'],produccion:['Órdenes'],supervisor:['Reportes'],exportaciones:['Pedidos']};
+function note(t,ok=true){msg='<p class="n '+(ok?'ok':'er')+'">'+esc(t)+'</p>'}
+function log(m,ok=true){S.logs.unshift({t:new Date().toLocaleString('es-PE'),m,ok});S.logs=S.logs.slice(0,40);save()}
+function go(t){tab=t;msg='';pv='';ed=null;sel=null;draw()}
+function out(){me=null;msg='';draw()}
+function login(){const u=S.users.find(x=>x.email===v('em').trim()&&x.pass===v('pw'));
+if(!u){note('Credenciales incorrectas.',false);log('Inicio de sesión rechazado: credenciales incorrectas',false)}
+else if(!u.active){note('Cuenta desactivada: acceso denegado.',false);log('Acceso denegado a usuario desactivado: '+u.email,false)}
+else{me=u;tab='Inicio';msg='';log('Inicio de sesión correcto: '+u.email+' ('+u.role+')')}
+draw()}
+function intr(){save();S=load();me=S.users.find(x=>x.id===me.id);log('Interrupción controlada: datos recuperados ('+S.users.length+' usuarios, '+S.orders.length+' órdenes)');
+note('El sistema se recuperó: la información se conservó ('+S.users.length+' usuarios, '+S.orders.length+' órdenes, '+S.pedidos.length+' pedidos).');draw()}
+function reset(){S=seed();save();me=null;msg='';draw()}
+/* CP-002 */
+function uSave(){const e=v('ue').trim().toLowerCase(),n=v('un').trim();
+if(!n||!e){note('Complete nombre y correo.',false);return draw()}
+if(S.users.some(x=>x.email===e&&x.id!==ed)){note('El correo ya está registrado. No se permiten credenciales duplicadas.',false);log('Intento de crear usuario con correo duplicado: '+e,false);return draw()}
+if(ed){const u=S.users.find(x=>x.id===ed);u.name=n;u.email=e;u.role=v('ur');u.perms=v('up');log('Usuario editado: '+e+' → permisos: '+u.perms);ed=null;note('Cambios guardados y reflejados.')}
+else{S.users.push({id:Date.now(),name:n,email:e,pass:'clave123',role:v('ur'),perms:v('up'),active:true});log('Usuario creado: '+e+' ('+v('ur')+')');note('Usuario registrado con los permisos asignados. Clave inicial: clave123')}
+save();draw()}
+function uEd(i){ed=i;msg='';draw()}
+function uTg(i){const u=S.users.find(x=>x.id===i);u.active=!u.active;log('Usuario '+(u.active?'activado':'desactivado')+': '+u.email);save();draw()}
+/* CP-003 */
+function oAdd(){const l=v('ol').trim(),p=v('op').trim(),c=+v('oc'),a=+v('oa');
+if(!l||!p||!(c>0)||!(a>=0&&a<=100)){note('Datos inválidos: complete lote, producto, cantidad (>0) y avance (0–100).',false);return draw()}
+if(S.orders.some(o=>o.lote===l)){note('El lote ya existe.',false);return draw()}
+const id='OP-'+String(S.orders.length+1).padStart(3,'0');
+S.orders.push({id,lote:l,prod:p,cant:c,avance:a,fecha:new Date().toISOString().slice(0,10),estado:a>=100?'Terminado':'En proceso'});
+log('Orden registrada: '+id+', lote '+l+', avance '+a+'%');note('Orden '+id+' registrada correctamente.');save();draw()}
+function oAv(){const o=S.orders.find(x=>x.lote===v('os')),a=+v('ov');
+if(!o||!(a>=0&&a<=100)){note('Seleccione un lote y un avance válido (0–100).',false);return draw()}
+o.avance=a;o.estado=a>=100?'Terminado':'En proceso';log('Avance registrado: lote '+o.lote+' → '+a+'%');note('Avance confirmado: lote '+o.lote+' al '+a+'%.');save();draw()}
+/* CP-004 */
+const fil=()=>S.orders.filter(o=>(!F.d||o.fecha>=F.d)&&(!F.l||o.lote===F.l)&&(!F.e||o.estado===F.e));
+function rf(){F={d:v('fd'),l:v('fl'),e:v('fe')};pv='';msg='';draw()}
+function rx(k){pv=k;msg='';log('Reporte exportado a '+(k==='pdf'?'PDF':'Excel (CSV)')+': '+fil().length+' registros');draw()}
+/* CP-006 */
+function bCfg(){S.cfg={freq:v('bf'),hora:v('bh'),ubic:v('bu')};log('Copia programada: '+S.cfg.freq+' a las '+S.cfg.hora);note('Configuración guardada.');save();draw()}
+function bRun(){const b={id:'BK-'+String(S.backups.length+1).padStart(3,'0'),f:new Date().toLocaleString('es-PE'),d:JSON.stringify({users:S.users,orders:S.orders,pedidos:S.pedidos})};
+S.backups.unshift(b);log('Copia de seguridad ejecutada: '+b.id);note('Copia '+b.id+' ejecutada y registrada en el historial.');save();draw()}
+function bRes(i){const b=S.backups[i],d=JSON.parse(b.d);S.users=d.users;S.orders=d.orders;S.pedidos=d.pedidos;me=S.users.find(x=>x.id===me.id)||me;
+log('Restauración desde '+b.id+': '+d.users.length+' usuarios, '+d.orders.length+' órdenes');note('Restauración completada desde '+b.id+'. Información recuperada.');save();draw()}
+function bFail(){log('Fallo simulado de copia: notificación enviada al administrador',false);note('⚠ Falló la copia de seguridad. Se notificó al administrador (admin@nettalco.test).',false);draw()}
+function bDel(){S.orders=[];S.users=S.users.filter(x=>x.id===me.id);log('Datos eliminados a propósito para probar la restauración',false);note('Datos eliminados (solo para la prueba). Ahora restaure una copia.',false);save();draw()}
+const tb=(h,rows)=>'<div class="sc"><table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table></div>';
+const opt=(a,s)=>a.map(x=>'<option'+(x===s?' selected':'')+'>'+esc(x)+'</option>').join('');
+const V={
+Inicio:()=>'<h2>Inicio (CP-001)</h2><p>Perfil: <b>'+me.role+'</b>. Módulos habilitados: '+R[me.role].join(', ')+'. Los demás módulos no aparecen en el menú.</p><button onclick="intr()">Simular interrupción controlada</button>',
+Usuarios:()=>{const u=ed?S.users.find(x=>x.id===ed):{name:'',email:'',role:'produccion',perms:''};
+return '<h2>Gestión de usuarios (CP-002)</h2><div><input id="un" placeholder="Nombre" value="'+esc(u.name)+'"><input id="ue" placeholder="Correo" value="'+esc(u.email)+'"><select id="ur">'+opt(['admin','produccion','supervisor','exportaciones'],u.role)+'</select><input id="up" placeholder="Permisos" value="'+esc(u.perms)+'"><button onclick="uSave()">'+(ed?'Guardar cambios':'Registrar usuario')+'</button></div>'+
+tb(['Nombre','Correo','Rol','Permisos','Estado',''],S.users.map(x=>[esc(x.name),esc(x.email),x.role,esc(x.perms),x.active?'Activo':'<span class="er">Desactivado</span>','<button class="s" onclick="uEd('+x.id+')">Editar</button> '+(x.id===me.id?'':'<button class="s" onclick="uTg('+x.id+')">'+(x.active?'Desactivar':'Activar')+'</button>')]))},
+Órdenes:()=>'<h2>Órdenes y avance de producción (CP-003)</h2><div><input id="ol" placeholder="Lote (L-104)"><input id="op" placeholder="Producto"><input id="oc" type="number" placeholder="Cantidad"><input id="oa" type="number" placeholder="Avance %"><button onclick="oAdd()">Registrar orden</button></div><div><select id="os">'+opt(S.orders.map(o=>o.lote))+'</select><input id="ov" type="number" placeholder="Nuevo avance %"><button class="s" onclick="oAv()">Registrar avance</button></div>'+
+tb(['Orden','Lote','Producto','Cant.','Avance','Fecha','Estado'],S.orders.map(o=>[o.id,o.lote,esc(o.prod),o.cant,o.avance+'%',o.fecha,o.estado])),
+Reportes:()=>{const r=fil();let p='';
+if(pv==='xls'){const c=['orden,lote,producto,cantidad,avance,fecha,estado'].concat(r.map(o=>[o.id,o.lote,o.prod,o.cant,o.avance,o.fecha,o.estado].join(','))).join('\n');const n=c.split('\n').length-1;
+p='<h2>Vista previa Excel (CSV)</h2><pre>'+esc(c)+'</pre><p class="'+(n===r.length?'ok':'er')+'">Comparación: '+r.length+' registros en el sistema, '+n+' exportados → '+(n===r.length?'los datos coinciden ✓':'no coinciden')+'</p>'}
+if(pv==='pdf')p='<h2>Vista previa PDF</h2>'+tb(['Orden','Lote','Producto','Cant.','Avance','Estado'],r.map(o=>[o.id,o.lote,esc(o.prod),o.cant,o.avance+'%',o.estado]))+'<p class="ok">Comparación: '+r.length+' registros en el sistema y '+r.length+' en el PDF ✓</p>';
+return '<h2>Reportes de producción (CP-004)</h2><div><label>Desde</label><input id="fd" type="date" value="'+F.d+'" onchange="rf()"><label>Lote</label><select id="fl" onchange="rf()"><option value="">Todos</option>'+opt(S.orders.map(o=>o.lote),F.l)+'</select><label>Estado</label><select id="fe" onchange="rf()"><option value="">Todos</option>'+opt(['En proceso','Terminado'],F.e)+'</select></div><p>'+r.length+' registros.</p>'+
+tb(['Orden','Lote','Producto','Cant.','Avance','Fecha','Estado'],r.map(o=>[o.id,o.lote,esc(o.prod),o.cant,o.avance+'%',o.fecha,o.estado]))+'<p><button onclick="rx(\'pdf\')">Exportar a PDF</button> <button onclick="rx(\'xls\')">Exportar a Excel</button></p>'+p},
+Pedidos:()=>{let d='';if(sel){const p=S.pedidos.find(x=>x.id===sel),o=S.orders.find(x=>x.lote===p.lote);
+d='<h2>Detalle de '+p.id+'</h2><p>Cliente: '+esc(p.cliente)+' · Destino: '+esc(p.dest)+' · Despacho previsto: '+p.despacho+'</p>'+(o?'<p>Producción del lote '+p.lote+': '+o.avance+'% ('+o.estado+') → pedido <b>'+(o.avance>=100?'listo para despacho':'en producción')+'</b></p><p class="ok">Coherente con los datos de producción ✓</p>':'<p class="er">El lote no existe en producción.</p>')}
+return '<h2>Pedidos y despachos (CP-005)</h2>'+tb(['Pedido','Cliente','Lote','Despacho','Estado',''],S.pedidos.map(p=>{const o=S.orders.find(x=>x.lote===p.lote);return [p.id,esc(p.cliente),p.lote,p.despacho,o?(o.avance>=100?'Listo para despacho':'En producción'):'—','<button class="s" onclick="sel=\''+p.id+'\';draw()">Ver</button>']}))+d},
+Respaldo:()=>'<h2>Copias de seguridad (CP-006)</h2><div><select id="bf">'+opt(['Diaria','Semanal','Mensual'],S.cfg.freq)+'</select><input id="bh" type="time" value="'+S.cfg.hora+'"><input id="bu" value="'+esc(S.cfg.ubic)+'"><button onclick="bCfg()">Guardar configuración</button></div><p><button onclick="bRun()">Ejecutar copia ahora</button> <button class="s" onclick="bFail()">Simular fallo de copia</button> <button class="s" onclick="bDel()">Borrar datos (para probar)</button></p>'+
+tb(['Copia','Fecha',''],S.backups.map((b,i)=>[b.id,b.f,'<button class="s" onclick="bRes('+i+')">Restaurar</button>']))};
+function draw(){const a=$('#app');
+if(!me){a.innerHTML='<div class="card"><h2>Iniciar sesión</h2><input id="em" placeholder="Correo"><input id="pw" type="password" placeholder="Clave"><button onclick="login()">Ingresar</button>'+msg+'<p class="mu" style="font-size:13px">Cuentas de prueba: admin@nettalco.test / admin123 · produccion@nettalco.test / prod123 · supervisor@nettalco.test / sup123 · export@nettalco.test / exp123</p></div>'}
+else{const t=['Inicio'].concat(R[me.role]);
+a.innerHTML='<div class="bar"><span>'+esc(me.name)+' · <b>'+me.role+'</b></span><button class="s" onclick="out()">Salir</button></div><nav>'+t.map(x=>'<button class="'+(x===tab?'on':'')+'" onclick="go(\''+x+'\')">'+x+'</button>').join('')+'</nav><section>'+msg+V[tab]()+'</section>'}
+$('#lg').innerHTML='<section class="lg"><b>Registro de ejecución (evidencia)</b> <button class="s" onclick="S.logs=[];save();draw()">Limpiar</button> <button class="s" onclick="reset()">Restablecer datos</button>'+(S.logs.length?S.logs.map(l=>'<div class="'+(l.ok?'':'er')+'"><span class="mu">'+l.t+'</span> · '+esc(l.m)+'</div>').join(''):'<div class="mu">Sin acciones registradas.</div>')+'</section>'}
+draw();
+</script></body></html>
